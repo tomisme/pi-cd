@@ -1,0 +1,73 @@
+{
+  "name": "pi-cd",
+  "version": "0.1.0",
+  "description": "Move a pi session to a new working directory",
+  "keywords": [
+    "pi-package",
+    "pi",
+    "pi-coding-agent",
+    "pi-cd",
+    "cd",
+    "move-session"
+  ],
+  "type": "module",
+  "author": "Tom",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src",
+    "config",
+    "README.md"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@10.33.2",
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "prepare": "husky",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "ultracite check && pnpm knip && pnpm typecheck && pnpm test",
+    "fix": "ultracite fix",
+    "knip": "knip --reporter compact",
+    "release": "release-it"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@biomejs/biome": "2.4.14",
+    "@earendil-works/pi-agent-core": "^1.8.0",
+    "@earendil-works/pi-ai": "^1.8.0",
+    "@earendil-works/pi-coding-agent": "^1.8.0",
+    "@earendil-works/pi-tui": "^1.8.0",
+    "@release-it/conventional-changelog": "^11.0.0",
+    "@types/node": "^25.6.2",
+    "@vitest/coverage-v8": "^4.1.5",
+    "husky": "^9.1.7",
+    "knip": "^6.12.1",
+    "release-it": "^20.0.1",
+    "tsx": "^4.21.0",
+    "typebox": "^1.1.38",
+    "typescript": "^6.0.3",
+    "ultracite": "7.6.4",
+    "vitest": "^4.1.5"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-agent-core": "*",
+    "@earendil-works/pi-ai": "*",
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*",
+    "typebox": "*"
+  },
+  "pi": {
+    "extensions": [
+      "./src/index.ts"
+    ]
+  }
+}
