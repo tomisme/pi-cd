@@ -60,7 +60,7 @@ Registers a `/cd` command that:
 2. Creates a new session file in the target directory's session storage
 3. Copies the live session entries and writes a new header with the target cwd
 4. Switches to the new session via `ctx.switchSession()`
-5. Records a confirmation custom message in the new session
+5. Records a confirmation custom message in the old and new sessions
 
 The command captures `cwd`, the session file path, and the message text before
 the switch. `ctx` and `pi` become stale after the switch starts, so all
@@ -80,6 +80,7 @@ The encoding replaces `/` and `\` with `-`, strips leading slashes, and wraps wi
 - Creates a new session in the target's session directory
 - Copies every entry from the live `SessionManager` (header excluded)
 - Sets the new header's `cwd` to `targetCwd`
+- Keeps the source header's `version`, so pi migrates an older session on load
 - Sets `parentSession` to the source session path when that file exists
 
 The extension uses `ctx.switchSession(newSessionPath)` to switch, which triggers

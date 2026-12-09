@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { CURRENT_SESSION_VERSION } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
@@ -184,6 +185,24 @@ describe("buildMoveMessage", () => {
       "🦀 Working directory changed: /old → /new"
     );
   });
+
+  it("builds the pending move message with session file", () => {
+    const msg = buildMoveMessage(
+      "/old/project",
+      "/new/project",
+      "/home/.pi/sessions/new/session.jsonl",
+      true
+    );
+    expect(msg).toBe(
+      "🦀 Moving working directory: /old/project → /new/project (session: /home/.pi/sessions/new/session.jsonl)"
+    );
+  });
+
+  it("builds the pending move message without session file", () => {
+    expect(buildMoveMessage("/old", "/new", undefined, true)).toBe(
+      "🦀 Moving working directory: /old → /new"
+    );
+  });
 });
 
 // ── forkSessionTo ──────────────────────────────────────────────
@@ -236,7 +255,7 @@ describe("forkSessionTo", () => {
 
     const header = lines[0];
     expect(header.type).toBe("session");
-    expect(header.version).toBe(3);
+    expect(header.version).toBe(CURRENT_SESSION_VERSION);
     expect(header.cwd).toBe("/new/project");
     expect(header.parentSession).toBe(sourceFile);
     expect(header.id).not.toBe("source-id");

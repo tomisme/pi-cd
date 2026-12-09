@@ -17,20 +17,18 @@ import {
   openSync,
   statSync,
   unlinkSync,
-  writeSync,
+  writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import type {
   ExtensionAPI,
   ExtensionCommandContext,
 } from "@earendil-works/pi-coding-agent";
+import { CURRENT_SESSION_VERSION } from "@earendil-works/pi-coding-agent";
 
 // ── Constants ─────────────────────────────────────────────────────
 
 export const CD_MESSAGE_TYPE = "pi-cd";
-
-// Matches pi-coding-agent's CURRENT_SESSION_VERSION.
-const SESSION_VERSION = 3;
 
 const LEADING_SEPARATOR = /^[/\\]/;
 const PATH_SEPARATOR = /[/\\:]/g;
@@ -56,6 +54,9 @@ export function expandHome(path: string): string {
  * - Strip leading / or \
  * - Replace / and \ and : with -
  * - Wrap with --
+ *
+ * Pi does not export `getDefaultSessionDir`; its exports map only exposes `.`
+ * and `./rpc-entry`, so this stays a local copy.
  */
 export function encodeCwd(cwd: string): string {
   return `--${cwd.replace(LEADING_SEPARATOR, "").replace(PATH_SEPARATOR, "-")}--`;
@@ -105,15 +106,22 @@ export function validateTarget(
 }
 
 /**
- * Build the confirmation message recorded in the forked session.
+ * Build the confirmation message recorded in a session.
+ *
+ * `pending` is true for the old session, which records the move before the
+ * switch. A cancelled switch leaves that note in place.
  */
 export function buildMoveMessage(
   oldCwd: string,
   newCwd: string,
-  sessionFile: string | undefined
+  sessionFile: string | undefined,
+  pending = false
 ): string {
   const fileMsg = sessionFile ? ` (session: ${sessionFile})` : "";
-  return `🦀 Working directory changed: ${oldCwd} → ${newCwd}${fileMsg}`;
+  const lead = pending
+    ? "Moving working directory"
+    : "Working directory changed";
+  return `🦀 ${lead}: ${oldCwd} → ${newCwd}${fileMsg}`;
 }
 
 // ── Extension ─────────────────────────────────────────────────────
@@ -162,14 +170,16 @@ export default function piCd(pi: ExtensionAPI): void {
           ctx.sessionManager.getEntries(),
           sourceSessionFile,
           newCwd,
-          forkTarget
+          forkTarget,
+          ctx.sessionManager.getHeader()?.version ?? CURRENT_SESSION_VERSION
         );
       } catch (err) {
         ctx.ui.notify(`Failed to move session: ${errorMessage(err)}`, "error");
         return;
       }
 
-      const moveMessage = buildMoveMessage(oldCwd, newCwd, newSessionFile);
+      const oldMessage = buildMoveMessage(oldCwd, newCwd, newSessionFile, true);
+      const newMessage = buildMoveMessage(oldCwd, newCwd, newSessionFile);
       const details: MoveDetails = {
         command: "cd",
         oldCwd,
@@ -184,7 +194,7 @@ export default function piCd(pi: ExtensionAPI): void {
         pi.sendMessage(
           {
             customType: CD_MESSAGE_TYPE,
-            content: moveMessage,
+            content: oldMessage,
             display: true,
             details,
           },
@@ -199,7 +209,7 @@ export default function piCd(pi: ExtensionAPI): void {
         return;
       }
 
-      await switchToFork(ctx, newSessionFile, newCwd, moveMessage, details);
+      await switchToFork(ctx, newSessionFile, newCwd, newMessage, details);
     },
   });
 }
@@ -220,7 +230,7 @@ async function switchToFork(
   ctx: ExtensionCommandContext,
   newSessionFile: string,
   newCwd: string,
-  moveMessage: string,
+  newMessage: string,
   details: MoveDetails
 ): Promise<void> {
   let switched = false;
@@ -232,7 +242,7 @@ async function switchToFork(
           await newCtx.sendMessage(
             {
               customType: CD_MESSAGE_TYPE,
-              content: moveMessage,
+              content: newMessage,
               display: true,
               details,
             },
@@ -274,6 +284,9 @@ function errorMessage(err: unknown): string {
 /**
  * Generate a UUIDv7. The first 48 bits are the Unix timestamp in ms, so ids
  * sort by creation time like pi's own session ids.
+ *
+ * Hand-rolled because `@earendil-works/pi-ai` exports `uuidv7`, but it is
+ * undocumented. Keeping the copy local also keeps the session-id logic tested.
  */
 export function uuidv7(): string {
   const bytes = randomBytes(16);
@@ -321,7 +334,7 @@ export function forkSessionTo<T extends { type: string }>(
   sourcePath: string,
   targetCwd: string,
   target: ForkTarget | string,
-  version = SESSION_VERSION
+  version = CURRENT_SESSION_VERSION
 ): string {
   const fork = typeof target === "string" ? newForkTarget(target) : target;
   mkdirSync(dirname(fork.file), { recursive: true });
@@ -340,10 +353,10 @@ export function forkSessionTo<T extends { type: string }>(
   const fd = openSync(fork.file, "wx");
   let complete = false;
   try {
-    writeSync(fd, `${JSON.stringify(newHeader)}\n`);
+    writeFileSync(fd, `${JSON.stringify(newHeader)}\n`);
     for (const entry of entries) {
       if (entry.type !== "session") {
-        writeSync(fd, `${JSON.stringify(entry)}\n`);
+        writeFileSync(fd, `${JSON.stringify(entry)}\n`);
       }
     }
     complete = true;

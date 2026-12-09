@@ -2,6 +2,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -26,6 +27,7 @@ interface HarnessOptions {
   cancelSwitch?: boolean;
   failSwitch?: "before-teardown" | "after-teardown";
   noSessionFile?: boolean;
+  sourceVersion?: number;
 }
 
 function makeHarness(root: string, options: HarnessOptions = {}) {
@@ -80,7 +82,10 @@ function makeHarness(root: string, options: HarnessOptions = {}) {
           data: {},
         },
       ],
-      getHeader: () => ({ type: "session", version: 3 }),
+      getHeader: () => ({
+        type: "session",
+        version: options.sourceVersion ?? 3,
+      }),
     },
     switchSession: async (
       sessionPath: string,
@@ -196,12 +201,35 @@ describe("/cd command", () => {
     expect(harness.oldSent[0]?.message.details).toMatchObject({
       newSessionFile: harness.switchCalls[0],
     });
+    expect(harness.oldSent[0]?.message.content).toContain(
+      "Moving working directory"
+    );
 
     expect(harness.sent).toHaveLength(1);
     expect(harness.sent[0]?.message.customType).toBe(CD_MESSAGE_TYPE);
     expect(harness.sent[0]?.message.display).toBe(true);
     expect(harness.sent[0]?.options).toEqual({ triggerTurn: false });
     expect(harness.sent[0]?.message.content).toContain(harness.newCwd);
+    expect(harness.sent[0]?.message.content).toContain(
+      "Working directory changed"
+    );
+  });
+
+  it("keeps a v1 source header's version", async () => {
+    const harness = makeHarnessWithDirs({ sourceVersion: 1 });
+    mkdirSync(join(root, "agent", "sessions", encodeCwd(harness.oldCwd)), {
+      recursive: true,
+    });
+    writeFileSync(harness.sourceFile, "{}\n");
+
+    await harness.run(harness.newCwd);
+
+    const newSessionFile = harness.switchCalls[0];
+    if (!newSessionFile) {
+      throw new Error("no switch call");
+    }
+    const headerLine = readFileSync(newSessionFile, "utf8").split("\n")[0];
+    expect(JSON.parse(headerLine ?? "").version).toBe(1);
   });
 
   it("waits for the agent to settle before switching", async () => {
