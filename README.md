@@ -36,17 +36,20 @@ header-only session in the new directory.
 
 ## Installation
 
-```bash
-./install.sh
+Add the extension to `~/.pi/agent/settings.json`:
+
+```json
+{
+  "extensions": ["~/git/tomisme/pi-cd/src/index.ts"]
+}
 ```
 
-Then run `/reload` in Pi to load the extension.
+Then run `/reload` in Pi, or restart Pi. The path can be absolute or start with `~`.
 
 ## Uninstall
 
-```bash
-./uninstall.sh
-```
+Remove the path from the `extensions` array in `~/.pi/agent/settings.json`, then
+run `/reload` or restart Pi.
 
 ## Commands
 
