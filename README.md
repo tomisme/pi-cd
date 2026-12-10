@@ -22,11 +22,12 @@ pi-cd creates a **new session** in the target directory with your full conversat
 Under the hood:
 
 1. Validates the target directory exists and resolves symlinks to the canonical path
-2. Creates a new session file in the target directory's session folder
-3. Copies the live session entries (including unpersisted setup entries)
-4. Writes a new header with `cwd` set to the new directory
-5. Switches to the new session
-6. Records the move in both sessions. The new session tells the LLM the
+2. Asks for confirmation, showing the old and new directory
+3. Creates a new session file in the target directory's session folder
+4. Copies the live session entries (including unpersisted setup entries)
+5. Writes a new header with `cwd` set to the new directory
+6. Switches to the new session
+7. Records the move in both sessions. The new session tells the LLM the
    directory changed; the old session lets tools such as `bb-pi` follow the
    move.
 

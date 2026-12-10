@@ -25,8 +25,15 @@ interface SentMessage {
   options?: unknown;
 }
 
+interface ConfirmCall {
+  message: string;
+  options?: unknown;
+  title: string;
+}
+
 interface HarnessOptions {
   cancelSwitch?: boolean;
+  confirm?: boolean;
   failSwitch?: "before-teardown" | "after-teardown";
   noSessionFile?: boolean;
   sourceVersion?: number;
@@ -41,6 +48,7 @@ function makeHarness(root: string, options: HarnessOptions = {}) {
 
   const oldNotifications: Notify[] = [];
   const newNotifications: Notify[] = [];
+  const confirmCalls: ConfirmCall[] = [];
   const oldSent: SentMessage[] = [];
   const sent: SentMessage[] = [];
   const switchCalls: string[] = [];
@@ -65,6 +73,10 @@ function makeHarness(root: string, options: HarnessOptions = {}) {
     ui: {
       notify: (message: string, type: string) => {
         oldNotifications.push({ message, type });
+      },
+      confirm: (title: string, message: string, confirmOptions?: unknown) => {
+        confirmCalls.push({ title, message, options: confirmOptions });
+        return Promise.resolve(options.confirm ?? true);
       },
     },
     waitForIdle: () => {
@@ -143,6 +155,7 @@ function makeHarness(root: string, options: HarnessOptions = {}) {
     sourceFile,
     oldNotifications,
     newNotifications,
+    confirmCalls,
     oldSent,
     sent,
     switchCalls,
@@ -190,6 +203,13 @@ describe("/cd command", () => {
     expect(harness.switchCalls).toHaveLength(1);
     expect(harness.switched).toBe(true);
     expect(harness.oldNotifications).toEqual([]);
+    expect(harness.confirmCalls).toEqual([
+      {
+        title: "Move session?",
+        message: `Move from ${harness.oldCwd} to ${harness.newCwd}?`,
+        options: { blockedKind: "question" },
+      },
+    ]);
     expect(harness.newNotifications).toEqual([
       { message: `Moved to ${harness.newCwd}`, type: "info" },
     ]);
@@ -234,6 +254,24 @@ describe("/cd command", () => {
     expect(JSON.parse(headerLine ?? "").version).toBe(1);
   });
 
+  it("does not move when the confirmation is declined", async () => {
+    const harness = makeHarnessWithDirs({ confirm: false });
+    mkdirSync(join(root, "agent", "sessions", encodeCwd(harness.oldCwd)), {
+      recursive: true,
+    });
+    writeFileSync(harness.sourceFile, "{}\n");
+
+    await harness.run(harness.newCwd);
+
+    expect(harness.confirmCalls).toHaveLength(1);
+    expect(harness.switchCalls).toEqual([]);
+    expect(harness.oldSent).toEqual([]);
+    expect(harness.sent).toEqual([]);
+    expect(harness.oldNotifications).toEqual([
+      { message: "Move cancelled", type: "info" },
+    ]);
+  });
+
   it("waits for the agent to settle before switching", async () => {
     const harness = makeHarnessWithDirs();
 
@@ -257,6 +295,7 @@ describe("/cd command", () => {
     await harness.run("   ");
 
     expect(harness.switchCalls).toEqual([]);
+    expect(harness.confirmCalls).toEqual([]);
     expect(harness.oldNotifications).toEqual([
       { message: "Usage: /cd <directory>", type: "warning" },
     ]);
@@ -268,6 +307,7 @@ describe("/cd command", () => {
     await harness.run(join(root, "missing"));
 
     expect(harness.switchCalls).toEqual([]);
+    expect(harness.confirmCalls).toEqual([]);
     expect(harness.oldNotifications[0]?.type).toBe("error");
     expect(harness.oldNotifications[0]?.message).toContain("does not exist");
   });
@@ -278,6 +318,7 @@ describe("/cd command", () => {
     await harness.run(harness.oldCwd);
 
     expect(harness.switchCalls).toEqual([]);
+    expect(harness.confirmCalls).toEqual([]);
     expect(harness.oldNotifications[0]?.message).toContain("Already in");
   });
 
@@ -311,6 +352,7 @@ describe("/cd command", () => {
     await harness.run(link);
 
     expect(harness.switchCalls).toEqual([]);
+    expect(harness.confirmCalls).toEqual([]);
     expect(harness.oldNotifications).toEqual([
       { message: `Already in ${link}`, type: "error" },
     ]);
@@ -322,6 +364,7 @@ describe("/cd command", () => {
     await harness.run(harness.newCwd);
 
     expect(harness.switchCalls).toEqual([]);
+    expect(harness.confirmCalls).toEqual([]);
     expect(harness.oldNotifications[0]?.message).toContain("in-memory");
   });
 

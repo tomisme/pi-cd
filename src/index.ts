@@ -163,6 +163,16 @@ export default function piCd(pi: ExtensionAPI): void {
         return;
       }
 
+      const confirmed = await ctx.ui.confirm(
+        "Move session?",
+        `Move from ${oldCwd} to ${newCwd}?`,
+        { blockedKind: "question" }
+      );
+      if (!confirmed) {
+        ctx.ui.notify("Move cancelled", "info");
+        return;
+      }
+
       const targetSessionDir = getTargetSessionDir(
         ctx.sessionManager.getSessionDir(),
         oldCwd,
