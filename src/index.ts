@@ -15,6 +15,7 @@ import {
   existsSync,
   mkdirSync,
   openSync,
+  realpathSync,
   statSync,
   unlinkSync,
   writeFileSync,
@@ -79,30 +80,35 @@ export function getTargetSessionDir(
   return join(dirname(currentSessionDir), encodeCwd(newCwd));
 }
 
+export type TargetResult = { path: string } | { error: string };
+
 /**
- * Validate that a path is a valid move target.
- * Returns an error message if invalid, undefined if valid.
+ * Resolve a move target to its canonical path.
+ *
+ * Both paths must exist. `realpathSync` makes a symlinked target match pi's
+ * canonical cwd, so the fork lands in the session directory pi will search.
  */
-export function validateTarget(
+export function resolveTarget(
   targetPath: string,
   currentCwd: string
-): string | undefined {
+): TargetResult {
   const absTarget = resolve(currentCwd, expandHome(targetPath));
-
-  if (absTarget === resolve(currentCwd)) {
-    return `Already in ${absTarget}`;
-  }
 
   const stat = statSync(absTarget, { throwIfNoEntry: false });
   if (!stat) {
-    return `Directory does not exist: ${absTarget}`;
+    return { error: `Directory does not exist: ${absTarget}` };
   }
 
   if (!stat.isDirectory()) {
-    return `Not a directory: ${absTarget}`;
+    return { error: `Not a directory: ${absTarget}` };
   }
 
-  return;
+  const realTarget = realpathSync(absTarget);
+  if (realTarget === realpathSync(currentCwd)) {
+    return { error: `Already in ${absTarget}` };
+  }
+
+  return { path: realTarget };
 }
 
 /**
@@ -141,13 +147,13 @@ export default function piCd(pi: ExtensionAPI): void {
       await ctx.waitForIdle();
 
       const oldCwd = ctx.cwd;
-      const error = validateTarget(targetPath, oldCwd);
-      if (error) {
-        ctx.ui.notify(error, "error");
+      const target = resolveTarget(targetPath, oldCwd);
+      if ("error" in target) {
+        ctx.ui.notify(target.error, "error");
         return;
       }
 
-      const newCwd = resolve(oldCwd, expandHome(targetPath));
+      const newCwd = target.path;
       const sourceSessionFile = ctx.sessionManager.getSessionFile();
       if (!sourceSessionFile) {
         ctx.ui.notify(
@@ -171,7 +177,7 @@ export default function piCd(pi: ExtensionAPI): void {
           sourceSessionFile,
           newCwd,
           forkTarget,
-          ctx.sessionManager.getHeader()?.version ?? CURRENT_SESSION_VERSION
+          ctx.sessionManager.getHeader()?.version
         );
       } catch (err) {
         ctx.ui.notify(`Failed to move session: ${errorMessage(err)}`, "error");

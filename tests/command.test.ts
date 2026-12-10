@@ -3,11 +3,13 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -161,7 +163,7 @@ describe("/cd command", () => {
   let root: string;
 
   beforeEach(() => {
-    root = mkdtempSync(join(tmpdir(), "pi-cd-command-"));
+    root = realpathSync(mkdtempSync(join(tmpdir(), "pi-cd-command-")));
   });
 
   afterEach(() => {
@@ -277,6 +279,41 @@ describe("/cd command", () => {
 
     expect(harness.switchCalls).toEqual([]);
     expect(harness.oldNotifications[0]?.message).toContain("Already in");
+  });
+
+  it("forks into the canonical target when the target is a symlink", async () => {
+    const harness = makeHarnessWithDirs();
+    mkdirSync(join(root, "agent", "sessions", encodeCwd(harness.oldCwd)), {
+      recursive: true,
+    });
+    writeFileSync(harness.sourceFile, "{}\n");
+    const realTarget = join(root, "real-target");
+    const linkTarget = join(root, "link-target");
+    mkdirSync(realTarget);
+    symlinkSync(realTarget, linkTarget);
+
+    await harness.run(linkTarget);
+
+    expect(harness.switchCalls).toHaveLength(1);
+    const newSessionFile = harness.switchCalls[0] ?? "";
+    expect(dirname(newSessionFile)).toBe(
+      join(root, "agent", "sessions", encodeCwd(realTarget))
+    );
+    const headerLine = readFileSync(newSessionFile, "utf8").split("\n")[0];
+    expect(JSON.parse(headerLine ?? "").cwd).toBe(realTarget);
+  });
+
+  it("rejects a symlink that points at the current directory", async () => {
+    const harness = makeHarnessWithDirs();
+    const link = join(root, "link-to-old");
+    symlinkSync(harness.oldCwd, link);
+
+    await harness.run(link);
+
+    expect(harness.switchCalls).toEqual([]);
+    expect(harness.oldNotifications).toEqual([
+      { message: `Already in ${link}`, type: "error" },
+    ]);
   });
 
   it("rejects an in-memory session", async () => {

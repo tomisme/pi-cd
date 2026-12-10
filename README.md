@@ -21,7 +21,7 @@ pi-cd creates a **new session** in the target directory with your full conversat
 
 Under the hood:
 
-1. Validates the target directory exists
+1. Validates the target directory exists and resolves symlinks to the canonical path
 2. Creates a new session file in the target directory's session folder
 3. Copies the live session entries (including unpersisted setup entries)
 4. Writes a new header with `cwd` set to the new directory

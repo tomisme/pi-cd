@@ -3,7 +3,9 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -19,8 +21,8 @@ import {
   forkSessionTo,
   getTargetSessionDir,
   newForkTarget,
+  resolveTarget,
   uuidv7,
-  validateTarget,
 } from "../src/index.ts";
 
 // ── Constants ──────────────────────────────────────────────────
@@ -115,41 +117,51 @@ describe("expandHome", () => {
   });
 });
 
-// ── validateTarget ─────────────────────────────────────────────
+// ── resolveTarget ─────────────────────────────────────────────
 
-describe("validateTarget", () => {
+describe("resolveTarget", () => {
   let root: string;
+  let cwd: string;
 
   beforeEach(() => {
-    root = mkdtempSync(join(tmpdir(), "pi-cd-target-"));
+    root = realpathSync(mkdtempSync(join(tmpdir(), "pi-cd-target-")));
+    cwd = join(root, "cwd");
+    mkdirSync(cwd);
   });
 
   afterEach(() => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  it("returns undefined for a valid directory", () => {
-    expect(validateTarget(root, "/some/other/dir")).toBeUndefined();
+  it("returns the path for a valid directory", () => {
+    const target = join(root, "target");
+    mkdirSync(target);
+    expect(resolveTarget(target, cwd)).toEqual({ path: target });
   });
 
-  it("returns error when target is same as current cwd", () => {
-    expect(validateTarget(root, root)).toContain("Already in");
+  it("returns an error when target is same as current cwd", () => {
+    expect(resolveTarget(cwd, cwd)).toEqual({ error: `Already in ${cwd}` });
   });
 
-  it("returns error when target does not exist", () => {
-    expect(validateTarget("/does/not/exist/at/all", "/current")).toContain(
-      "does not exist"
-    );
+  it("returns an error when target does not exist", () => {
+    const target = join(root, "missing");
+    expect(resolveTarget(target, cwd)).toEqual({
+      error: `Directory does not exist: ${target}`,
+    });
   });
 
-  it("returns error when target is not a directory", () => {
+  it("returns an error when target is not a directory", () => {
     const file = join(root, "file.txt");
     writeFileSync(file, "test");
-    expect(validateTarget(file, "/current")).toContain("Not a directory");
+    expect(resolveTarget(file, cwd)).toEqual({
+      error: `Not a directory: ${file}`,
+    });
   });
 
   it("resolves relative paths against current cwd", () => {
-    expect(validateTarget("../nonexistent", root)).toContain("does not exist");
+    expect(resolveTarget("../missing", cwd)).toEqual({
+      error: `Directory does not exist: ${join(root, "missing")}`,
+    });
   });
 
   it("expands ~ before resolving", () => {
@@ -157,12 +169,26 @@ describe("validateTarget", () => {
     const tildeDir = join(home, "tmp-pi-cd-tilde-test");
     mkdirSync(tildeDir, { recursive: true });
     try {
-      expect(
-        validateTarget("~/tmp-pi-cd-tilde-test", "/completely/different/cwd")
-      ).toBeUndefined();
+      expect(resolveTarget("~/tmp-pi-cd-tilde-test", cwd)).toEqual({
+        path: realpathSync(tildeDir),
+      });
     } finally {
       rmSync(tildeDir, { recursive: true, force: true });
     }
+  });
+
+  it("returns the real path for a symlinked directory", () => {
+    const real = join(root, "real");
+    const link = join(root, "link");
+    mkdirSync(real);
+    symlinkSync(real, link);
+    expect(resolveTarget(link, cwd)).toEqual({ path: real });
+  });
+
+  it("returns an error for a symlink that points at the current cwd", () => {
+    const link = join(root, "link-to-cwd");
+    symlinkSync(cwd, link);
+    expect(resolveTarget(link, cwd)).toEqual({ error: `Already in ${link}` });
   });
 });
 

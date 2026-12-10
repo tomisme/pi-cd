@@ -56,7 +56,7 @@ switch to it. The old session file is preserved (not deleted) as a safety net.
 
 Registers a `/cd` command that:
 
-1. Validates the target directory exists
+1. Validates the target directory exists and resolves symlinks to the canonical path
 2. Creates a new session file in the target directory's session storage
 3. Copies the live session entries and writes a new header with the target cwd
 4. Switches to the new session via `ctx.switchSession()`
