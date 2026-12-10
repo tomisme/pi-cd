@@ -6,9 +6,7 @@ A [Pi](https://github.com/earendil-works/pi) extension that lets you move a live
 
 Pi sessions are rooted to the directory where they were started. There's no built-in way to change directories mid-session. pi-cd fixes that:
 
-- Started in the wrong folder? `/cd ~/right-project`
-- Reorganized your project layout? `/cd ~/new-layout`
-- Continuing a pattern in a different repo? `/cd ~/other-repo`
+- Started in the wrong folder? `/cd ~/right-folder`
 - Scaffolded in `/tmp` and ready to move in? `/cd ~/real-project`
 
 ## How It Works
@@ -27,9 +25,7 @@ Under the hood:
 4. Copies the live session entries (including unpersisted setup entries)
 5. Writes a new header with `cwd` set to the new directory
 6. Switches to the new session
-7. Records the move in both sessions. The new session tells the LLM the
-   directory changed; the old session lets tools such as `bb-pi` follow the
-   move.
+7. Records the move in both sessions
 
 An empty session also works. If no conversation exists yet, the fork is a
 header-only session in the new directory.
@@ -72,14 +68,14 @@ The path can be absolute (`/Users/tom/git/project`) or relative to the current c
 
 - Full conversation history (tree structure, branches)
 - Compaction summaries
-- Extension state (nudge cooldowns, damage-control policies, etc.)
+- Extension state
 - Labels and session name
 - Model and thinking-level settings
 
 ## What's Not
 
 - **Extension in-memory state** — Extensions receive `session_start` (reason: `resume`), same as a normal session resume
-- **Absolute paths in history** — The LLM may have referenced `/old/project/src/foo.ts` in previous turns; a custom message warns it about the change on the next turn
+- **Absolute paths in history** — The LLM may have referenced `/old/project/src/foo.ts` in previous turns
 - **Old session file** — Preserved as a safety net, not deleted
 
 ## Development
